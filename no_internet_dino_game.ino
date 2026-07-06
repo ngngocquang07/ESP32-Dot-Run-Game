@@ -6,52 +6,52 @@
 #define SCREEN_HEIGHT 64
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
-// cắm GND vào bên âm và cắm 3v3 vào bên dương breadboard; cắm tất cả bên âm của các appliances vào bên âm và VCC OLED bên dương
-// cắm dương: nút nhảy ở P4, nút cúi ở P16, buzzer reo ở P25, SCL P22 và SDA P21
+// Connect GND to breadboard ground, 3v3 to positive; connect all components ground to negative and OLED VCC to positive
+// Wiring: Jump button to P4, Duck button to P16, Buzzer to P25, SCL to P22, SDA to P21
 
-// Cấu hình chân linh kiện
+// Component pin configuration
 const int btnJump = 4;
 const int btnDuck = 16;
-const int buzzerPin = 25; // Chân kết nối Buzzer chủ động (Active Buzzer)
+const int buzzerPin = 25; // Connected to Active Buzzer
 
-// Quản lý trạng thái Game
+// Game state management
 enum GameState { MENU, CHICKEN, PLAYING, GAMEOVER };
 GameState currentState = MENU;
 
-// Cấu hình Nhân vật (Khủng long)
+// Character (Dino) configuration
 const float GROUND_Y = 56; 
 float playerX = 15;
 float playerY = GROUND_Y;
-float playerVY = 0;       
+float playerVY = 0;        
 bool isJumping = false;
 bool isDucking = false;
 
 const int DINO_WIDTH = 12; 
 int dinoHeight = 16;       
 
-// Cấu hình vật lý nhảy
-const float GRAVITY = 0.70;       
+// Jumping physics
+const float GRAVITY = 0.70;        
 const float JUMP_FORCE = -6.4;    
 
-// Cấu hình Chướng ngại vật
+// Obstacle configuration
 float obstacleX = 128;
 float obstacleY = 56;
 int obstacleWidth = 8;
 int obstacleHeight = 10;
 bool isHighObstacle = false; 
 
-// Quản lý tốc độ và thời gian
+// Speed and time management
 unsigned long lastUpdate = 0;
-float gameSpeed = 3.5;          
-const float MAX_SPEED = 8.0;    
+float gameSpeed = 3.5;         
+const float MAX_SPEED = 8.0;   
 const float ACCELERATION = 0.0003; 
 int score = 0;
 
-// Lưu điểm 2 lần chơi gần nhất
+// Store last two scores
 int lastScore1 = -1; 
 int lastScore2 = -1; 
 
-// Quản lý thời gian kêu của Buzzer khi thua
+// Buzzer timing management
 unsigned long buzzerStopTime = 0;
 bool isBuzzerWailing = false;
 
@@ -59,7 +59,7 @@ void setup() {
   pinMode(btnJump, INPUT_PULLUP);
   pinMode(btnDuck, INPUT_PULLUP);
   pinMode(buzzerPin, OUTPUT);
-  digitalWrite(buzzerPin, LOW); // Tắt buzzer ban đầu
+  digitalWrite(buzzerPin, LOW); // Turn off buzzer initially
   
   if(!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
     for(;;); 
@@ -72,7 +72,7 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // Xử lý tự động tắt Buzzer khi hết 5 giây (nếu người chơi để im không bấm gì)
+  // Automatically turn off buzzer after 5 seconds
   if (isBuzzerWailing && now >= buzzerStopTime) {
     digitalWrite(buzzerPin, LOW);
     isBuzzerWailing = false;
@@ -103,12 +103,14 @@ void loop() {
         currentState = MENU; 
         delay(200);
       } else if (duckPressed) {
-        // Tắt màn hình hoàn toàn
+        // Clear screen and wait for jump button to return to menu
         display.clearDisplay();
         display.display();
-        while(true) {
-          // Khóa máy, muốn bật lại phải nhấn nút Reset (EN) trên ESP32
+        while(digitalRead(btnJump) == HIGH) {
+          // Wait for jump button to be pressed to wake up
         }
+        currentState = MENU;
+        delay(200);
       }
       break;
 
@@ -120,10 +122,10 @@ void loop() {
     case GAMEOVER:
       drawGameOver();
       
-      // TỐI ƯU: Nếu đang ở màn hình thua mà người chơi bấm bất kỳ nút nào...
+      // OPTIMIZATION: Check for button input to exit game over screen
       if (jumpPressed || duckPressed) {
         if (isBuzzerWailing) {
-          digitalWrite(buzzerPin, LOW); // NGẮT CÒI LẬP TỨC TẠI ĐÂY
+          digitalWrite(buzzerPin, LOW); // Stop buzzer immediately
           isBuzzerWailing = false;
         }
         
@@ -133,7 +135,7 @@ void loop() {
         } else {
           currentState = MENU;
         }
-        delay(200); // Chống dính nút khi chuyển cảnh
+        delay(200); // Debounce
       }
       break;
   }
@@ -159,11 +161,11 @@ void generateObstacle() {
   if (isHighObstacle) {
     obstacleY = GROUND_Y - 9;  
     obstacleWidth = 8;
-    obstacleHeight = 22;       
+    obstacleHeight = 22;        
   } else {
     obstacleY = GROUND_Y;
     obstacleWidth = 7;
-    obstacleHeight = 13;       
+    obstacleHeight = 13;        
   }
 }
 
@@ -200,7 +202,7 @@ void updateGame(bool jumpPressed, bool duckPressed) {
   if (obstacleX + obstacleWidth < 0) {
     score++; 
     
-    // Tiếng còi bíp ngắn 15ms khi ghi điểm thành công
+    // Short 15ms beep when scoring
     digitalWrite(buzzerPin, HIGH);
     delay(15);
     digitalWrite(buzzerPin, LOW);
@@ -208,7 +210,7 @@ void updateGame(bool jumpPressed, bool duckPressed) {
     generateObstacle();
   }
 
-  // Kiểm tra va chạm hộp (AABB)
+  // AABB Collision detection
   float dinoTop = playerY - dinoHeight;
   float dinoBottom = playerY;
   float dinoLeft = playerX;
@@ -223,7 +225,7 @@ void updateGame(bool jumpPressed, bool duckPressed) {
     lastScore1 = lastScore2; 
     lastScore2 = score;      
     
-    // Kích hoạt còi kêu liên tục, đặt đích ngắt còi sau 5000ms
+    // Activate continuous buzzer, set stop time for 5000ms
     digitalWrite(buzzerPin, HIGH);
     buzzerStopTime = millis() + 5000;
     isBuzzerWailing = true;
@@ -239,9 +241,9 @@ void drawMenu() {
   display.print("T-REX RUNNER ESP32");
   
   display.setCursor(15, 35);
-  display.print("[NUT NHAY] DE CHOI");
+  display.print("[JUMP] TO PLAY");
   display.setCursor(15, 45);
-  display.print("[NUT CUI]  THOAT");
+  display.print("[DUCK] TO EXIT");
   
   display.drawFastHLine(0, GROUND_Y, 128, WHITE);
   display.fillRect(15, GROUND_Y - 16, 12, 16, WHITE);
@@ -254,16 +256,16 @@ void drawChickenMenu() {
   display.setTextSize(1);
   
   display.setCursor(5, 5);
-  display.print("bam ben phai");
+  display.print("Press Right");
   display.setCursor(5, 15);
-  display.print("neu m ko dam choi nx");
+  display.print("if you are too");
   display.setCursor(5, 25);
-  display.print("con ga !!!");
+  display.print("scared to play!!!");
 
   display.setCursor(5, 42);
-  display.print("Nhay : Quay lai menu");
+  display.print("Jump: Back to menu");
   display.setCursor(5, 52);
-  display.print("Cui  : TAT MAN HINH");
+  display.print("Duck: SCREEN OFF");
   
   display.display();
 }
@@ -290,24 +292,24 @@ void drawGameOver() {
 
   display.setTextSize(1);
   display.setCursor(5, 22);
-  display.print("DIEM: ");
+  display.print("SCORE: ");
   display.print(score);
 
   if (lastScore1 != -1) {
     display.setCursor(5, 34);
     if (lastScore2 < lastScore1) {
-      display.print("may ngu vailon");
+      display.print("You got worse!");
     } else if (lastScore2 > lastScore1) {
-      display.print("hay lam con trai");
+      display.print("Well played!");
     } else {
-      display.print("Giu nguyen phong do");
+      display.print("Same performance");
     }
   }
 
   display.setCursor(5, 46);
-  display.print("Nhay : Choi lai");
+  display.print("Jump: Play again");
   display.setCursor(5, 55);
-  display.print("Cui  : Menu chinh");
+  display.print("Duck: Main menu");
 
   display.display();
 }
